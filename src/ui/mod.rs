@@ -50,8 +50,9 @@ use crate::system;
 const COMPACT_SIDEBAR_BP: f64 = 900.0;
 /// Ngưỡng chuyển bảng Thông tin hội thoại (Info) sang ngăn kéo nổi phủ mép phải khung chat.
 const OVERLAY_INFO_BP: f64 = 1160.0;
-/// Dưới ngưỡng này Zalux chuyển sang giao diện một khung kiểu điện thoại.
-pub(crate) const MOBILE_BP: f64 = 600.0;
+/// Dưới ngưỡng này Zalux chuyển sang giao diện một khung kiểu điện thoại
+/// (đúng lúc cột danh sách bị ẩn và khung chat mở rộng toàn cửa sổ).
+pub(crate) const MOBILE_BP: f64 = COMPACT_SIDEBAR_BP;
 
 /// Cửa sổ chính của Zalux trên GPUI: chuyển đổi mượt giữa màn Đăng nhập QR và
 /// Shell 3-pane, đồng thời gắn toàn bộ overlay tầng gốc.

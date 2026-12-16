@@ -219,7 +219,7 @@ pub struct AppStore {
     pub side_tab: usize,
     pub side_filter_open: bool,
     pub compact_layout: bool,
-    /// Cửa sổ rất hẹp (< 600px): giao diện một khung kiểu điện thoại (danh sách <-> chat).
+    /// Cửa sổ hẹp (< 900px, khi cột danh sách bị ẩn): giao diện một khung kiểu điện thoại (danh sách <-> chat).
     pub mobile_layout: bool,
     pub compact_sidebar_open: bool,
     pub sidebar_drawer_gen: u64,

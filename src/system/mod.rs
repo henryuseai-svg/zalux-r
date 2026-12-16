@@ -206,8 +206,8 @@ pub fn startup_window_plan() -> StartupWindowPlan {
         has_saved_session: true,
         inner_w,
         inner_h,
-        min_w: 340.0, // cho phép thu hẹp tới giao diện mobile (< 600px)
-        min_h: 500.0,
+        min_w: 500.0,
+        min_h: 560.0,
         maximized: saved.is_chat_layout() && saved.maximized,
         bg_rgba,
     }
