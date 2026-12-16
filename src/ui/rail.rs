@@ -199,7 +199,13 @@ fn rail_nav_btn(
 }
 
 /// Dựng thanh điều hướng dọc 64px bên trái (đúng 4 tab + avatar trên cùng + Cloud & Thiết lập dưới cùng).
-pub fn render_rail(store: &Entity<AppStore>, _window: &mut Window, cx: &mut App) -> AnyElement {
+/// `bottom_bar`: thanh điều hướng ngang dưới đáy cho giao diện mobile (cửa sổ rất hẹp).
+pub fn render_rail(
+    store: &Entity<AppStore>,
+    _window: &mut Window,
+    bottom_bar: bool,
+    cx: &mut App,
+) -> AnyElement {
     let (
         lang,
         pal,
@@ -582,6 +588,27 @@ pub fn render_rail(store: &Entity<AppStore>, _window: &mut Window, cx: &mut App)
     }
 
     let _ = rail_tab_label(current_tab, lang);
+
+    if bottom_bar {
+        return div()
+            .id("mobile-bottom-nav")
+            .w_full()
+            .h(px(56.0))
+            .flex_shrink_0()
+            .bg(pal.rail)
+            .border_t_1()
+            .border_color(pal.line_soft)
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_around()
+            .child(tab_chat)
+            .child(tab_contacts)
+            .child(tab_notifs)
+            .child(tab_trash)
+            .child(btn_settings)
+            .into_any_element();
+    }
 
     div()
         .id("main-rail")

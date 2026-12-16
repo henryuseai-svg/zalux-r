@@ -50,6 +50,8 @@ use crate::system;
 const COMPACT_SIDEBAR_BP: f64 = 900.0;
 /// Ngưỡng chuyển bảng Thông tin hội thoại (Info) sang ngăn kéo nổi phủ mép phải khung chat.
 const OVERLAY_INFO_BP: f64 = 1160.0;
+/// Dưới ngưỡng này Zalux chuyển sang giao diện một khung kiểu điện thoại.
+pub(crate) const MOBILE_BP: f64 = 600.0;
 
 /// Cửa sổ chính của Zalux trên GPUI: chuyển đổi mượt giữa màn Đăng nhập QR và
 /// Shell 3-pane, đồng thời gắn toàn bộ overlay tầng gốc.
@@ -1234,6 +1236,13 @@ impl Render for RootShell {
 
         let is_compact = vw > 100.0 && vw < COMPACT_SIDEBAR_BP;
         let info_overlay = vw > 100.0 && vw < OVERLAY_INFO_BP;
+        let is_mobile = vw > 100.0 && vw < MOBILE_BP;
+        if self.store.read(cx).mobile_layout != is_mobile {
+            self.store.update(cx, |s, _| {
+                s.mobile_layout = is_mobile;
+                s.collapsed_drawer_open = false;
+            });
+        }
         if first_layout_frame && is_compact {
             self.dock_slide_progress = 0.0;
             self.dock_slide_target = 0.0;
@@ -1493,8 +1502,8 @@ impl Render for RootShell {
         let nav_panel_w = 64.0 + sb_w;
         let dock_p = self.dock_slide_progress.clamp(0.0, 1.0);
         let float_p = self.floating_slide_progress.clamp(0.0, 1.0);
-        let show_docked_nav = dock_p > 0.002;
-        let show_floating_nav = !show_docked_nav && float_p > 0.002;
+        let show_docked_nav = dock_p > 0.002 && !is_mobile;
+        let show_floating_nav = !show_docked_nav && float_p > 0.002 && !is_mobile;
         let nav_open_p = if show_docked_nav { dock_p } else { float_p };
         let nav_sliding = (show_docked_nav && dock_p < 0.998) || (show_floating_nav && float_p < 0.998);
         let nav_visually_open = (show_docked_nav && dock_p > 0.5) || (show_floating_nav && float_p > 0.5);
@@ -1556,7 +1565,7 @@ impl Render for RootShell {
                         .ml(px(shift_x))
                         .flex()
                         .flex_row()
-                        .child(rail::render_rail(&self.store, window, cx))
+                        .child(rail::render_rail(&self.store, window, false, cx))
                         .child(self.sidebar.clone()),
                 );
             body = body.child(nav_docked);
@@ -1652,10 +1661,21 @@ impl Render for RootShell {
             main_stage = main_stage.child(scrim).child(drawer);
         }
 
-        body = body.child(main_stage);
+        // Mobile: một khung duy nhất (danh sách hội thoại <-> chat) + thanh điều hướng dưới đáy.
+        let mobile_chat_open = is_mobile && rail_tab == 0 && has_active;
+        let mobile_show_stage = mobile_chat_open || (is_mobile && rail_tab == 1);
+        if is_mobile {
+            body = body.child(if mobile_show_stage {
+                main_stage.into_any_element()
+            } else {
+                self.sidebar.clone().into_any_element()
+            });
+        } else {
+            body = body.child(main_stage);
+        }
 
         // --- Lớp nổi thống nhất cho chế độ ẩn/mở Sidebar + Rail (áp dụng cả màn rộng lẫn màn hẹp #31) ---
-        {
+        if !is_mobile {
             let geom = sidebar_edge::DropletGeom::from_settings(
                 drop_w,
                 drop_h,
@@ -1760,7 +1780,7 @@ impl Render for RootShell {
                         spread_radius: px(0.0),
                         inset: false,
                     }])
-                    .child(rail::render_rail(&self.store, window, cx))
+                    .child(rail::render_rail(&self.store, window, false, cx))
                     .child(self.sidebar.clone());
 
                 body = body.child(scrim).child(drawer);
@@ -2079,6 +2099,9 @@ impl Render for RootShell {
         }
 
         root = root.child(body);
+        if is_mobile && !mobile_chat_open {
+            root = root.child(rail::render_rail(&self.store, window, true, cx));
+        }
 
         // --- Tab nổi cuộc gọi đang diễn ra neo mép phải khung chat (hover bung chi tiết, kéo lên/xuống) ---
         root = root.child(self.call_pill.clone());

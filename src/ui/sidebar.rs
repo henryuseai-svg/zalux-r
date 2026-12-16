@@ -6459,7 +6459,9 @@ fn render_icon_empty_state(
 
 /// Tính bề rộng cột Sidebar nhất quán giữa `SidebarView` và overlay bộ lọc trên `RootShell`.
 pub(crate) fn compute_sidebar_width(compact_layout: bool, effective_vw: f64) -> f32 {
-    if compact_layout {
+    if effective_vw < crate::ui::MOBILE_BP {
+        effective_vw as f32 // mobile: danh sách chiếm trọn chiều ngang
+    } else if compact_layout {
         (effective_vw as f32 - 64.0 - 44.0).clamp(SIDEBAR_COMPACT_WIDTH_PX, 324.0)
     } else if effective_vw < 1060.0 {
         286.0
