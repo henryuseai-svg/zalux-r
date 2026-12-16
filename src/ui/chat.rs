@@ -1403,25 +1403,6 @@ impl ChatPaneView {
             .items_center()
             .justify_between()
             .gap(px(10.0))
-            .when(self.store.read(cx).mobile_layout, |el| {
-                let st_back = self.store.clone();
-                el.child(header_action_btn(
-                    "chat-hdr-back",
-                    t(lang, "Quay lại", "Back"),
-                    IconKind::ChevronLeft,
-                    20.0,
-                    false,
-                    pal,
-                    move |cx| {
-                        st_back.update(cx, |s, cx| {
-                            s.active = None;
-                            s.show_info = false;
-                            s.chat_menu = false;
-                            cx.notify();
-                        });
-                    },
-                ))
-            })
             .child(id_btn)
             .child(actions)
             .into_any_element()

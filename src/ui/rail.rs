@@ -13,7 +13,10 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use gpui::prelude::*;
-use gpui::{AnyElement, App, Entity, SharedString, Window, div, px};
+use gpui::{
+    Animation, AnimationExt as _, AnyElement, App, Entity, Hsla, PathBuilder, SharedString, Window, canvas, div,
+    point, px,
+};
 use gpui_component::tooltip::Tooltip;
 
 use crate::api;
@@ -63,6 +66,27 @@ fn rail_nav_btn(
     studio: bool,
     badge: Option<String>,
     subtle_badge: bool,
+    pal: Palette,
+    on_click: impl Fn(&mut Window, &mut App) + 'static,
+) -> AnyElement {
+    rail_nav_btn_ex(
+        id, tooltip, kind, icon_size, radius_px, active, studio, badge, subtle_badge, None, pal, on_click,
+    )
+}
+
+/// `badge_bg`: `Some` = thanh điều hướng mobile (màu badge theo màu giọt nước + nảy khi số đổi).
+#[allow(clippy::too_many_arguments)]
+fn rail_nav_btn_ex(
+    id: &'static str,
+    tooltip: &'static str,
+    kind: IconKind,
+    icon_size: f32,
+    radius_px: f32,
+    active: bool,
+    studio: bool,
+    badge: Option<String>,
+    subtle_badge: bool,
+    badge_bg: Option<Hsla>,
     pal: Palette,
     on_click: impl Fn(&mut Window, &mut App) + 'static,
 ) -> AnyElement {
@@ -180,6 +204,20 @@ fn rail_nav_btn(
                             .line_height(px(9.0)),
                     ),
             );
+        } else if let Some(bg) = badge_bg {
+            let key = SharedString::from(format!("{id}-badge-{label}"));
+            btn = btn.child(
+                div()
+                    .absolute()
+                    .top(px(3.5))
+                    .right(px(1.5))
+                    .child(count_badge(label, bg, hex(0xffffff), false).border_1().border_color(pal.rail))
+                    .with_animation(
+                        key,
+                        Animation::new(Duration::from_millis(420)),
+                        |el, t| el.top(px(3.5 - 6.0 * (std::f32::consts::PI * t).sin())),
+                    ),
+            );
         } else {
             btn = btn.child(
                 div()
@@ -199,11 +237,24 @@ fn rail_nav_btn(
 }
 
 /// Dựng thanh điều hướng dọc 64px bên trái (đúng 4 tab + avatar trên cùng + Cloud & Thiết lập dưới cùng).
-/// `bottom_bar`: thanh điều hướng ngang dưới đáy cho giao diện mobile (cửa sổ rất hẹp).
+/// Trạng thái hiệu ứng trượt vòm notch của thanh điều hướng mobile: vị trí cũ → mới (0..=4).
+#[derive(Clone, Copy)]
+pub struct DockAnim {
+    pub prev: usize,
+    pub cur: usize,
+    pub gen: u64,
+}
+
+fn ease_out_back(t: f32) -> f32 {
+    let (c1, c3) = (1.70158_f32, 2.70158_f32);
+    1.0 + c3 * (t - 1.0).powi(3) + c1 * (t - 1.0).powi(2)
+}
+
+/// `bottom_bar = Some(..)`: viên nang điều hướng nổi cho giao diện mobile (cửa sổ hẹp), thay cho Rail dọc.
 pub fn render_rail(
     store: &Entity<AppStore>,
-    _window: &mut Window,
-    bottom_bar: bool,
+    window: &mut Window,
+    bottom_bar: Option<DockAnim>,
     cx: &mut App,
 ) -> AnyElement {
     let (
@@ -261,6 +312,11 @@ pub fn render_rail(
         )
     };
 
+    let (drop_primary, avatar_menu_open) = {
+        let s = store.read(cx);
+        (s.shell_settings.sidebar_droplet_color == "primary", s.mobile_avatar_menu)
+    };
+    let badge_bg: Option<Hsla> = bottom_bar.map(|_| if drop_primary { pal.accent } else { hex(0xe11d48) });
     let display_name = if me_name.trim().is_empty() {
         "Zalux".to_string()
     } else {
@@ -269,6 +325,8 @@ pub fn render_rail(
 
     // Avatar chính mình 42×42 + chấm xanh online 10px ở góc dưới-phải.
     // Bấm mở thẻ hồ sơ cá nhân qua `social_actions::open_person_card`.
+    let my_uid_dock = my_uid.clone();
+    let me_name_dock = me_name.clone();
     let st_me = store.clone();
     let uid_click = my_uid;
     let name_click = me_name;
@@ -319,7 +377,7 @@ pub fn render_rail(
 
     // Tab 0: Tin nhắn (click đúp vào icon danh sách sẽ cuộn lên đầu danh sách hội thoại)
     let st0 = store.clone();
-    let tab_chat = rail_nav_btn(
+    let tab_chat = rail_nav_btn_ex(
         "rail-tab-chat",
         rail_tab_label(0, lang),
         IconKind::Chat,
@@ -329,6 +387,7 @@ pub fn render_rail(
         false,
         format_badge(total_unread),
         false,
+        badge_bg,
         pal,
         move |_, cx| {
             static LAST_CLICK: OnceLock<Mutex<Option<Instant>>> = OnceLock::new();
@@ -354,6 +413,7 @@ pub fn render_rail(
                 s.chat_menu = false;
                 s.show_info = false;
                 s.rail_tab = 0;
+                s.mobile_avatar_menu = false;
                 if was_chat && is_double {
                     s.stranger_filter = false;
                     cx.emit(AppEvent::ScrollSidebarTop);
@@ -381,6 +441,7 @@ pub fn render_rail(
                 s.chat_menu = false;
                 s.show_info = false;
                 s.rail_tab = 1;
+                s.mobile_avatar_menu = false;
                 cx.notify();
             });
             social_actions::load_contacts_now(st1.clone(), cx);
@@ -390,7 +451,7 @@ pub fn render_rail(
 
     // Tab 2: Thông báo
     let st2 = store.clone();
-    let tab_notifs = rail_nav_btn(
+    let tab_notifs = rail_nav_btn_ex(
         "rail-tab-notifs",
         rail_tab_label(2, lang),
         IconKind::Bell,
@@ -400,12 +461,14 @@ pub fn render_rail(
         false,
         format_badge(unseen_notifs),
         false,
+        badge_bg,
         pal,
         move |_, cx| {
             st2.update(cx, |s, cx| {
                 s.chat_menu = false;
                 s.show_info = false;
                 s.rail_tab = 2;
+                s.mobile_avatar_menu = false;
                 cx.notify();
             });
             social_actions::load_notifications_now(st2.clone(), cx);
@@ -430,6 +493,7 @@ pub fn render_rail(
                 s.chat_menu = false;
                 s.show_info = false;
                 s.rail_tab = 4;
+                s.mobile_avatar_menu = false;
                 cx.notify();
             });
             chat_actions::refresh_hidden_msgs_now(st4.clone(), cx);
@@ -455,6 +519,7 @@ pub fn render_rail(
                     s.chat_menu = false;
                     s.show_info = false;
                     s.rail_tab = 0;
+                    s.mobile_avatar_menu = false;
                     cx.notify();
                 });
                 chat_actions::select_thread(st_cloud.clone(), cid, cx);
@@ -589,25 +654,190 @@ pub fn render_rail(
 
     let _ = rail_tab_label(current_tab, lang);
 
-    if bottom_bar {
-        return div()
-            .id("mobile-bottom-nav")
-            .w_full()
-            .h(px(56.0))
-            .flex_shrink_0()
-            .bg(pal.rail)
-            .border_t_1()
-            .border_color(pal.line_soft)
+    if let Some(anim) = bottom_bar {
+        const ARCH_W: f32 = 34.0;
+        const ARCH_H: f32 = 4.5;
+        let vw = f32::from(window.viewport_size().width);
+        let slot_w = ((vw - 32.0 - 16.0 - 2.0) / 5.0).max(40.0);
+        let arch_x = move |i: usize| 8.0 + slot_w * (i as f32 + 0.5) - ARCH_W / 2.0;
+        let (from_x, to_x) = (arch_x(anim.prev), arch_x(anim.cur));
+        let (dock_bg, dock_line) = (pal.rail, pal.line_soft);
+
+        // Vòm notch mềm ở mép trên capsule, trượt lò xo (overshoot) tới tab đang chọn.
+        let arch = canvas(
+            |_, _, _| {},
+            move |bounds, _, window, _| {
+                let o = bounds.origin;
+                let pt = |x: f32, y: f32| point(o.x + px(x), o.y + px(y));
+                let base = ARCH_H + 0.5;
+                let curve = |pb: &mut PathBuilder| {
+                    pb.move_to(pt(0.0, base));
+                    pb.cubic_bezier_to(pt(ARCH_W / 2.0, 0.0), pt(ARCH_W * 0.30, base), pt(ARCH_W * 0.20, 0.0));
+                    pb.cubic_bezier_to(pt(ARCH_W, base), pt(ARCH_W * 0.80, 0.0), pt(ARCH_W * 0.70, base));
+                };
+                let mut fill = PathBuilder::fill();
+                curve(&mut fill);
+                fill.line_to(pt(ARCH_W, base + 2.5));
+                fill.line_to(pt(0.0, base + 2.5));
+                fill.close();
+                if let Ok(path) = fill.build() {
+                    window.paint_path(path, dock_bg);
+                }
+                let mut line = PathBuilder::stroke(px(1.0));
+                curve(&mut line);
+                if let Ok(path) = line.build() {
+                    window.paint_path(path, dock_line);
+                }
+            },
+        )
+        .absolute()
+        .top(px(-ARCH_H - 1.0))
+        .left(px(from_x))
+        .w(px(ARCH_W))
+        .h(px(ARCH_H + 3.5))
+        .with_animation(
+            ("dock-arch", anim.gen),
+            Animation::new(Duration::from_millis(300)).with_easing(ease_out_back),
+            move |el, t| el.left(px(from_x + (to_x - from_x) * t)),
+        );
+
+        let slot = move |child: AnyElement| {
+            div()
+                .w(px(slot_w))
+                .h_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(child)
+        };
+
+        // Avatar cá nhân: bấm mở popup nhỏ phía trên (Thông tin cá nhân / Cài đặt).
+        let st_av = store.clone();
+        let avatar_btn = div()
+            .id("dock-avatar")
+            .size(px(36.0))
+            .rounded_full()
+            .border_1()
+            .border_color(if avatar_menu_open { pal.accent_border } else { hexa(pal.rail_ink_rgb, 0.0) })
             .flex()
-            .flex_row()
             .items_center()
-            .justify_around()
-            .child(tab_chat)
-            .child(tab_contacts)
-            .child(tab_notifs)
-            .child(tab_trash)
-            .child(btn_settings)
+            .justify_center()
+            .cursor_pointer()
+            .hover(move |s| s.bg(pal.rail_hover))
+            .on_click(move |_, _, cx| {
+                cx.stop_propagation();
+                st_av.update(cx, |s, cx| {
+                    s.mobile_avatar_menu = !s.mobile_avatar_menu;
+                    cx.notify();
+                });
+            })
+            .child(render_avatar(store, &avatar, &display_name, 30.0, false, pal, cx))
             .into_any_element();
+
+        let mut wrapper = div()
+            .id("mobile-bottom-nav")
+            .relative()
+            .w_full()
+            .flex_shrink_0()
+            .px(px(16.0))
+            .pt(px(ARCH_H + 2.0))
+            .pb(px(6.0))
+            .child(
+                div()
+                    .relative()
+                    .w_full()
+                    .h(px(45.0))
+                    .px(px(8.0))
+                    .rounded_full()
+                    .bg(dock_bg)
+                    .border_1()
+                    .border_color(dock_line)
+                    .shadow_md()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .child(arch)
+                    .child(slot(tab_chat))
+                    .child(slot(tab_contacts))
+                    .child(slot(tab_trash))
+                    .child(slot(tab_notifs))
+                    .child(slot(avatar_btn)),
+            );
+
+        if avatar_menu_open {
+            let item = |id: &'static str, kind: IconKind, label: &'static str, on_click: Box<dyn Fn(&mut App)>| {
+                div()
+                    .id(id)
+                    .px(px(12.0))
+                    .py(px(9.0))
+                    .rounded(px(10.0))
+                    .flex()
+                    .items_center()
+                    .gap(px(10.0))
+                    .text_size(px(13.5))
+                    .text_color(pal.text)
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(pal.hover_subtle))
+                    .on_click(move |_, _, cx| {
+                        cx.stop_propagation();
+                        on_click(cx);
+                    })
+                    .child(icon(kind, 17.0, pal.muted))
+                    .child(label)
+            };
+            let (st_p, st_s) = (store.clone(), store.clone());
+            let (uid_p, name_p, av_p) = (my_uid_dock.clone(), me_name_dock.clone(), avatar.clone());
+            wrapper = wrapper.child(
+                div()
+                    .id("dock-avatar-menu")
+                    .absolute()
+                    .right(px(16.0))
+                    .bottom(px(6.0 + 45.0 + 8.0))
+                    .p(px(6.0))
+                    .rounded(px(14.0))
+                    .bg(pal.bg2)
+                    .border_1()
+                    .border_color(pal.border_strong)
+                    .shadow_md()
+                    .occlude()
+                    .child(item(
+                        "dock-menu-profile",
+                        IconKind::Users,
+                        t(lang, "Thông tin cá nhân", "My profile"),
+                        Box::new(move |cx| {
+                            st_p.update(cx, |s, cx| {
+                                s.mobile_avatar_menu = false;
+                                cx.notify();
+                            });
+                            social_actions::open_person_card(
+                                st_p.clone(),
+                                api::GroupMember {
+                                    uid: uid_p.clone(),
+                                    name: name_p.clone(),
+                                    avatar: av_p.clone(),
+                                    ..Default::default()
+                                },
+                                cx,
+                            );
+                        }),
+                    ))
+                    .child(item(
+                        "dock-menu-settings",
+                        IconKind::Settings,
+                        t(lang, "Cài đặt", "Settings"),
+                        Box::new(move |cx| {
+                            st_s.update(cx, |s, cx| {
+                                s.close_popovers();
+                                s.mobile_avatar_menu = false;
+                                s.settings_target_tab = if s.update_state.has_update_notice() { Some(4) } else { None };
+                                s.settings_open = true;
+                                cx.notify();
+                            });
+                        }),
+                    )),
+            );
+        }
+        return wrapper.into_any_element();
     }
 
     div()

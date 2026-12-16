@@ -221,6 +221,8 @@ pub struct AppStore {
     pub compact_layout: bool,
     /// Cửa sổ hẹp (< 900px, khi cột danh sách bị ẩn): giao diện một khung kiểu điện thoại (danh sách <-> chat).
     pub mobile_layout: bool,
+    /// Popup Avatar (Thông tin cá nhân / Cài đặt) của thanh điều hướng mobile đang mở.
+    pub mobile_avatar_menu: bool,
     pub compact_sidebar_open: bool,
     pub sidebar_drawer_gen: u64,
     pub info_drawer_gen: u64,
@@ -485,6 +487,7 @@ impl AppStore {
             side_filter_open: false,
             compact_layout: false,
             mobile_layout: false,
+            mobile_avatar_menu: false,
             compact_sidebar_open: false,
             sidebar_drawer_gen: 0,
             info_drawer_gen: 0,
