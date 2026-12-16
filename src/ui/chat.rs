@@ -1390,6 +1390,7 @@ impl ChatPaneView {
             },
         ));
 
+        let st_close = self.store.clone();
         div()
             .id("chat-header")
             .h(px(58.0))
@@ -1405,6 +1406,15 @@ impl ChatPaneView {
             .gap(px(10.0))
             .child(id_btn)
             .child(actions)
+            .child(header_action_btn(
+                "chat-hdr-close",
+                t(lang, "Đóng hội thoại", "Close conversation"),
+                IconKind::Close,
+                16.0,
+                false,
+                pal,
+                move |cx| close_active_chat(&st_close, cx),
+            ))
             .into_any_element()
     }
 
@@ -2444,6 +2454,17 @@ impl Render for ChatPaneView {
 // ---------------------------------------------------------------------------
 // Nút hành động chuẩn header (34×34 bo 10px, khớp `.chat-actions .icon-btn`)
 // ---------------------------------------------------------------------------
+
+/// Đóng khung chat về màn trống "Chọn một hội thoại".
+fn close_active_chat(store: &Entity<AppStore>, cx: &mut App) {
+    store.update(cx, |s, cx| {
+        s.active = None;
+        s.show_info = false;
+        s.chat_menu = false;
+        s.chat_dismissed = true;
+        cx.notify();
+    });
+}
 
 fn header_action_btn(
     id: &'static str,

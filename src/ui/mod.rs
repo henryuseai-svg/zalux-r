@@ -837,6 +837,13 @@ impl RootShell {
                     cx.notify();
                     return true;
                 }
+                // Esc cuối cùng: thoát hội thoại đang mở về khung chat trống.
+                if s.rail_tab == 0 && s.active.is_some() {
+                    s.active = None;
+                    s.chat_dismissed = true;
+                    cx.notify();
+                    return true;
+                }
                 false
             });
             if !had_modal_or_popover {

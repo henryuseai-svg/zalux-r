@@ -185,6 +185,8 @@ pub struct AppStore {
     pub sync_msg: String,
     pub sync_progress: SyncProgress,
     pub chat_menu: bool,
+    /// Người dùng chủ động đóng khung chat: vòng làm mới danh sách không tự mở lại hội thoại đầu tiên.
+    pub chat_dismissed: bool,
     pub pinned_index: usize,
     pub call_state: Option<CallUi>,
     pub group_call: Option<GroupUi>,
@@ -452,6 +454,7 @@ impl AppStore {
             sync_msg: String::new(),
             sync_progress: SyncProgress::default(),
             chat_menu: false,
+            chat_dismissed: false,
             pinned_index: 0,
             call_state: None,
             group_call: None,

@@ -788,7 +788,7 @@ pub async fn hydrate_threads_local_instant_async(store: Entity<AppStore>, cx: &m
     if let Some(fid) = first_id {
         cx.update(|cx| {
             let s = store.read(cx);
-            if s.logged_in && s.session_gen == sess_gen {
+            if s.logged_in && s.session_gen == sess_gen && !s.chat_dismissed {
                 select_thread(store.clone(), fid, cx);
             }
         });
@@ -1061,7 +1061,7 @@ pub async fn load_threads_async(store: Entity<AppStore>, cx: &mut AsyncApp) {
             if let Some(first_id) = first_to_open {
                 cx.update(|cx| {
                     let s = store.read(cx);
-                    if s.logged_in && s.session_gen == sess_gen {
+                    if s.logged_in && s.session_gen == sess_gen && !s.chat_dismissed {
                         select_thread(store.clone(), first_id, cx);
                     }
                 });
@@ -1126,6 +1126,7 @@ fn select_thread_inner(store: Entity<AppStore>, tid: String, scroll_bottom: bool
     if tid.is_empty() {
         return;
     }
+    store.update(cx, |s, _| s.chat_dismissed = false);
     let pin_locked = {
         let s = store.read(cx);
         s.threads
